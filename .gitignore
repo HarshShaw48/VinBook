@@ -31,3 +31,6 @@ outputs/*.jpg
 
 # Benchmark generated files
 *.prof
+
+# Examples
+examples/basic_book.py
