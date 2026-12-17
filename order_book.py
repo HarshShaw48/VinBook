@@ -2,6 +2,7 @@ from collections import deque
 from sortedcontainers import SortedDict
 from order import Order, Side, OrderType 
 from trade_log import Trade
+from itertools import islice
 
 class OrderBook:
 
@@ -49,18 +50,16 @@ class OrderBook:
         return (current_order.order_id, trades, current_order.remaining_quantity)
 
     def get_best_bid(self):
-            if not self.bids:
-                return None
-            price, deque = next(iter(self.bids.items()))
-            total_remaining = sum(order.remaining_quantity for order in deque)
-            return (price, total_remaining)
+        if not self.bids:
+            return None
+        price, price_level = next(iter(self.bids.items()))
+        return (price, self._get_level_quantity(price_level))
 
     def get_best_ask(self):
         if not self.asks:
             return None
-        price, deque = next(iter(self.asks.items()))
-        total_remaining = sum(order.remaining_quantity for order in deque)
-        return (price, total_remaining)
+        price, price_level = next(iter(self.asks.items()))
+        return (price, self._get_level_quantity(price_level))
 
     def get_spread(self):
         best_bid = self.get_best_bid()
@@ -158,3 +157,60 @@ class OrderBook:
 
         self.order_map[order.order_id] = order 
 
+    def get_book_snapshot(self, depth=5):
+        if not isinstance(depth, int) or isinstance(depth, bool) or depth<=0:
+            raise ValueError("Depth must be a positive integer.")
+
+        snapshot = { "bids": [], "asks": []}
+
+        for side_name, book_side in ( ("bids", self.bids), ("asks", self.asks)):
+            for price, price_level in islice(book_side.items(), depth):
+                snapshot[side_name].append({"price": price, "quantity": self._get_level_quantity(price_level), "orders": len(price_level)})
+
+        best_bid = snapshot["bids"][0]["price"] if snapshot["bids"] else None
+        best_ask = snapshot["asks"][0]["price"] if snapshot["asks"] else None
+
+        snapshot["best_bid"] = best_bid
+        snapshot["best_ask"] = best_ask
+        snapshot["spread"] = ( best_ask - best_bid if best_bid is not None and best_ask is not None else None)
+
+        return snapshot
+
+    def _get_level_quantity(self, price_level):
+        return sum(order.remaining_quantity for order in price_level)
+
+    def format_book(self, depth=5):
+        snapshot = self.get_book_snapshot(depth)
+
+        bids = snapshot["bids"]
+        asks = snapshot["asks"]
+
+        lines = [ "VINBOOK ORDER BOOK",
+            f"{'BID QTY':>12} {'BID PRICE':>12} "
+            f"{'ASK PRICE':>12} {'ASK QTY':>12}"]
+
+        rows = max(len(bids), len(asks))
+
+        for i in range(rows):
+            if i < len(bids):
+                bid_qty = bids[i]["quantity"]
+                bid_price = bids[i]["price"]
+            else:
+                bid_qty = ""
+                bid_price = ""
+
+            if i < len(asks):
+                ask_price = asks[i]["price"]
+                ask_qty = asks[i]["quantity"]
+            else:
+                ask_price = ""
+                ask_qty = ""
+
+            lines.append(f"{bid_qty:>12} {bid_price:>12} "
+                f"{ask_price:>12} {ask_qty:>12}")
+
+        return "\n".join(lines)
+
+
+    def print_book(self, depth=5):
+        print(self.format_book(depth))
