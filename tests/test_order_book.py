@@ -1,6 +1,7 @@
 from order_book import OrderBook
 from order import Side
 import random
+import pytest
 
 
 # Test 1. Passive limit order
@@ -201,3 +202,168 @@ def test_randomized_operations():
             book.cancel_order(order_id)
 
         assert_book_invariants(book)
+
+
+
+# Test 12. Empty book snapshot
+
+def test_empty_book_snapshot():
+    book = OrderBook()
+
+    snapshot = book.get_book_snapshot()
+
+    assert snapshot["bids"] == []
+    assert snapshot["asks"] == []
+    assert snapshot["best_bid"] is None
+    assert snapshot["best_ask"] is None
+    assert snapshot["spread"] is None
+
+
+# Test 13. Snapshot with only one side populated
+
+def test_snapshot_one_side_only():
+    book = OrderBook()
+
+    book.add_limit_order(Side.BID, 100, 200)
+    book.add_limit_order(Side.BID, 99, 300)
+
+    snapshot = book.get_book_snapshot()
+
+    assert len(snapshot["bids"]) == 2
+    assert snapshot["asks"] == []
+    assert snapshot["best_bid"] == (100, 200)
+    assert snapshot["best_ask"] is None
+    assert snapshot["spread"] is None
+
+    # Test with only asks
+    book = OrderBook()
+
+    book.add_limit_order(Side.ASK, 101, 400)
+
+    snapshot = book.get_book_snapshot()
+
+    assert snapshot["bids"] == []
+    assert len(snapshot["asks"]) == 1
+    assert snapshot["best_bid"] is None
+    assert snapshot["best_ask"] == (101, 400)
+    assert snapshot["spread"] is None
+
+
+# Test 14. Fewer price levels than requested depth
+
+def test_snapshot_fewer_levels_than_depth():
+    book = OrderBook()
+
+    book.add_limit_order(Side.BID, 100, 200)
+    book.add_limit_order(Side.BID, 99, 300)
+
+    book.add_limit_order(Side.ASK, 101, 400)
+
+    snapshot = book.get_book_snapshot(depth=5)
+
+    assert len(snapshot["bids"])== 2
+    assert len(snapshot["asks"])== 1
+
+
+# Test 15. Snapshot truncates levels and preserves price priority
+
+def test_snapshot_depth_truncation_and_price_order():
+    book = OrderBook()
+
+    book.add_limit_order(Side.BID, 100, 100)
+    book.add_limit_order(Side.BID, 99, 200)
+    book.add_limit_order(Side.BID, 98, 300)
+    book.add_limit_order(Side.BID, 97, 400)
+
+    book.add_limit_order(Side.ASK, 101, 150)
+    book.add_limit_order(Side.ASK, 102, 250)
+    book.add_limit_order(Side.ASK, 103, 350)
+    book.add_limit_order(Side.ASK, 104, 450)
+
+    snapshot = book.get_book_snapshot(depth=2)
+
+    bid_prices = [level["price"] for level in snapshot["bids"]]
+    ask_prices = [level["price"] for level in snapshot["asks"]]
+
+    assert bid_prices == [100, 99]
+    assert ask_prices == [101, 102]
+
+    assert len(snapshot["bids"])== 2
+    assert len(snapshot["asks"])== 2
+
+
+# Test 16. Snapshot counts orders and aggregates quantity at a level
+
+def test_snapshot_order_count_and_aggregate_quantity():
+    book = OrderBook()
+
+    book.add_limit_order(Side.BID, 100, 100)
+    book.add_limit_order(Side.BID, 100, 200)
+    book.add_limit_order(Side.BID, 99, 300)
+
+    snapshot = book.get_book_snapshot()
+
+    best_bid_level = snapshot["bids"][0]
+
+    assert best_bid_level["price"]== 100
+    assert best_bid_level["orders"]== 2
+    assert best_bid_level["quantity"]== 300
+
+
+# Test 17. Snapshot quantity reflects remaining quantity after partial fill
+
+def test_snapshot_quantity_after_partial_fill():
+    book = OrderBook()
+
+    order_id, _, _ = book.add_limit_order(Side.ASK, 101, 10)
+
+    book.add_market_order(Side.BID, 4)
+
+    snapshot = book.get_book_snapshot()
+
+    best_ask_level = snapshot["asks"][0]
+
+    assert best_ask_level["price"]== 101
+    assert best_ask_level["orders"]== 1
+    assert best_ask_level["quantity"]== 6
+    assert order_id in book.order_map
+
+
+# Test 18. Invalid snapshot depths raise ValueError
+
+def test_snapshot_invalid_depths():
+    book = OrderBook()
+
+    invalid_depths = [0, -1, 1.5]
+
+    for depth in invalid_depths:
+        with pytest.raises(ValueError):
+            book.get_book_snapshot(depth=depth)
+
+
+# Test 19. format_book displays prices and quantities
+
+def test_format_book():
+    book = OrderBook()
+
+    book.add_limit_order(Side.BID, 100, 300)
+    book.add_limit_order(Side.ASK, 101, 200)
+
+    output = book.format_book()
+
+    assert isinstance(output, str)
+    assert "100" in output
+    assert "300" in output
+    assert "101" in output
+    assert "200" in output
+
+
+# Test 20. format_book does not crash on an empty book
+
+def test_format_book_empty():
+    book = OrderBook()
+
+    output = book.format_book()
+
+    assert isinstance(output, str)
+    assert len(output) > 0
