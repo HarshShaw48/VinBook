@@ -167,12 +167,12 @@ class OrderBook:
             for price, price_level in islice(book_side.items(), depth):
                 snapshot[side_name].append({"price": price, "quantity": self._get_level_quantity(price_level), "orders": len(price_level)})
 
-        best_bid = snapshot["bids"][0]["price"] if snapshot["bids"] else None
-        best_ask = snapshot["asks"][0]["price"] if snapshot["asks"] else None
+        best_bid = self.get_best_bid()
+        best_ask = self.get_best_ask()
 
         snapshot["best_bid"] = best_bid
         snapshot["best_ask"] = best_ask
-        snapshot["spread"] = ( best_ask - best_bid if best_bid is not None and best_ask is not None else None)
+        snapshot["spread"] = (best_ask[0] - best_bid[0] if best_bid is not None and best_ask is not None else None)
 
         return snapshot
 
