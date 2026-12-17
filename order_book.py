@@ -42,21 +42,11 @@ class OrderBook:
                     timestamp= current_timestamp
                 )
 
-        if order_side == Side.BID:
-            best_ask = self.get_best_ask()
-            crosses = best_ask is not None and order_price >= best_ask[0]
-
-        else:
-            best_bid = self.get_best_bid()
-            crosses = best_bid is not None and order_price <= best_bid[0]
-
-        if crosses:
-            self._match_aggressive_order(current_order)
-
+        trades = self._match_aggressive_order(current_order)
         if current_order.remaining_quantity > 0:
             self._insert_resting_order(current_order)
 
-        return current_id
+        return (current_order.order_id, trades, current_order.remaining_quantity)
 
     def get_best_bid(self):
             if not self.bids:
@@ -119,7 +109,7 @@ class OrderBook:
             timestamp= current_timestamp
         )
         trades=self._match_aggressive_order(incoming_order)
-        return(trades, incoming_order.remaining_quantity)
+        return (current_order_id, trades, incoming_order.remaining_quantity)
         
     def _match_aggressive_order(self, incoming_order):
         trades=[]
